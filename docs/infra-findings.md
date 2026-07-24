@@ -666,3 +666,21 @@ for the recurring negative drops toward ~1/window as `router_cache_hits{tier="ne
 `outcome` split settles whether the ~1/min residual was a probe-driven negative (→ R2 closed) or a
 genuine cold-real / distinct ~60 s mechanism (→ reopen A.1). Record the outcome here under N16 once the
 0.0.9 edge roll is verified._
+
+**✅ CLOSED — both residuals VERIFIED LIVE on the 0.0.9 edge roll (infra, 2026-07-24).** Infra
+re-vendored edge-platform 0.4.2 / routing-plane 0.3.2 / identity-plane 0.2.2, repinned all six
+first-party images to `0.0.9@digest`, and promoted (release tag → `1813c40`, dated tag `2026.07.24`).
+Live-verified against the running cluster:
+
+- **R1 (cumulative temporality) — RESOLVED.** OTLP histograms now read non-negative & monotonic; the
+  30 m latency SLI reads **+0.26 %** (was NEGATIVE pre-fix — the blocker is gone). The deploy-time
+  `OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE` env var is now superseded by the in-code
+  `Temporality::Cumulative` pin (infra reconciliation of that chart var noted, non-blocking).
+- **R2 (negative-resolve cache + outcome label) — RESOLVED, A.1 NOT reopened.** On a 40-min natural
+  window (~9240 req): router slow-count **1/min → 0**, `router_cache_misses{tier=l1}` **2 → 0.27/min**,
+  **100 % `outcome="negative"`**, `cold_real=0`. The recurring ~1/min residual was a probe-driven
+  negative (now cached), **not** a genuine cold-real or a distinct ~60 s mechanism — so R2 is closed and
+  A.1 stays closed.
+
+Raw post-roll queries + values: `infra-v1/N16-SIDECAR-HANDOFF.md` (§4 R1, §6 R2). **N16 fully closed;
+no infra-side residuals remain.**
