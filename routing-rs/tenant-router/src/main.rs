@@ -152,6 +152,13 @@ async fn run() -> Result<(), Box<dyn Error>> {
             .max_capacity(neg_capacity)
             .time_to_live(Duration::from_secs(neg_ttl))
             .build(),
+        // Negative-RESOLVE cache (N16 residual 2): shares the negative-host window
+        // and capacity bound with `neg` above — both remember "this host is not a
+        // verified tenant", so they age and bound identically; no separate knob.
+        neg_resolve: Cache::builder()
+            .max_capacity(neg_capacity)
+            .time_to_live(Duration::from_secs(neg_ttl))
+            .build(),
         store,
         l2_ttl,
         // Keep-warm refresh point derived from the L1 lifetime (D2): refresh a

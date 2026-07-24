@@ -180,6 +180,10 @@ async fn run_invalidations(state: &AppState, invs: &dyn Invalidations) -> Result
         // under a requested host self-heal via the L1/L2 TTL (RFC §3.10 staleness
         // backstop) — routing has no per-second revocation requirement.
         state.l1.invalidate(&domain).await;
+        // A domain that just changed may have become verified — drop any cached
+        // negative so the next request re-resolves it immediately (N16 residual 2),
+        // rather than waiting out the short negative window.
+        state.neg_resolve.invalidate(&domain).await;
         if let Some(l2) = &state.l2
             && let Err(e) = l2.invalidate(&domain).await
         {
