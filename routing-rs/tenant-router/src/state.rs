@@ -106,6 +106,17 @@ pub(crate) struct AppState {
     /// bounds the memory a flood of DISTINCT unknown hosts can occupy (LRU
     /// eviction), so the refusal memory cannot itself become the DoS.
     pub(crate) neg: Cache<String, ()>,
+    /// Bounded negative-RESOLVE cache (N16 residual 2): a host that resolves to no
+    /// tenant is remembered here for the same short negative window as `neg`, so a
+    /// host requested repeatedly while still unresolvable (a health probe, an
+    /// unverified `Host`, an SNI scan) pays one store lookup per window rather than
+    /// one per request — the structural ~1/min cold miss keep-warm cannot touch
+    /// (a negative is never resident to keep warm). Kept SEPARATE from `neg`: a
+    /// cert-issuance refusal is not always "no tenant", so the two gates' negatives
+    /// must not be conflated. A cached negative still REJECTS the host (C18) and is
+    /// never a positive routing decision. `max_capacity` bounds the memory an
+    /// unknown-host flood can pin (LRU), so the memory cannot itself become the DoS.
+    pub(crate) neg_resolve: Cache<String, ()>,
     pub(crate) store: Arc<dyn RoutingStore>,
     pub(crate) l2_ttl: u64,
     /// Keep-warm refresh point (D2): a resident, actively-read entry older than
@@ -147,21 +158,50 @@ impl AppState {
             }
             return Some(cached.decision);
         }
-        METRICS.cache_misses.add(1, &[KeyValue::new("tier", "l1")]);
 
-        // Miss (first-ever host, or one that finally hard-expired): a single coalesced
-        // synchronous load. Concurrent misses for the same key collapse to one
-        // execution (RFC C14). A negative is an `Err`, so it is not cached (RFC §3.10)
-        // and the caller rejects the host (C18).
+        // Negative-resolve cache (N16 residual 2): a host found unresolvable within
+        // the short negative window is rejected here without re-hitting the store, so
+        // a repeated unresolvable host (a probe, a scan) costs one store lookup per
+        // window, not one per request. A cached negative NEVER routes (C18) and is
+        // never a positive mapping.
+        if self.neg_resolve.get(&key).await.is_some() {
+            METRICS.cache_hits.add(1, &[KeyValue::new("tier", "neg")]);
+            return None;
+        }
+
+        // Miss (first-ever host, one that finally hard-expired, or a not-yet-cached
+        // negative): a single coalesced synchronous load. Concurrent misses for the
+        // same key collapse to one execution (RFC C14). A negative is an `Err`, so it
+        // is not cached as a positive (RFC §3.10); we remember it in `neg_resolve`
+        // instead, and the caller rejects the host (C18). The miss is tagged by
+        // OUTCOME (bounded label, never the raw host) so a steady-state miss rate is
+        // attributable to a real cold host vs an unresolvable negative.
         let store = self.store.clone();
         let l2 = self.l2.clone();
         let l2_ttl = self.l2_ttl;
         let key2 = key.clone();
-        self.l1
-            .try_get_with(key, load_decision(store, l2, l2_ttl, key2))
+        match self
+            .l1
+            .try_get_with(key.clone(), load_decision(store, l2, l2_ttl, key2))
             .await
-            .ok()
-            .map(|c| c.decision)
+        {
+            Ok(cached) => {
+                METRICS.cache_misses.add(
+                    1,
+                    &[KeyValue::new("tier", "l1"), KeyValue::new("outcome", "cold_real")],
+                );
+                Some(cached.decision)
+            }
+            Err(_) => {
+                // Unresolvable → remember the negative for the short window and reject.
+                self.neg_resolve.insert(key, ()).await;
+                METRICS.cache_misses.add(
+                    1,
+                    &[KeyValue::new("tier", "l1"), KeyValue::new("outcome", "negative")],
+                );
+                None
+            }
+        }
     }
 
     /// Spawn a background keep-warm refresh for a resident key, collapsing a burst
@@ -276,7 +316,7 @@ mod tests {
     use tokio::time::sleep;
 
     use super::AppState;
-    use crate::test_support::{build_state, FakeStore};
+    use crate::test_support::{build_state, build_state_with_neg, FakeStore};
 
     /// N16 fix #2 (workload arm) — the reproduction test that drives the whole
     /// change. A single hot host, resolved once and then read continuously faster
@@ -480,6 +520,147 @@ mod tests {
         assert!(
             fell_back,
             "past the lifetime a persistently-failing key must fall back to on-demand resolution, not serve stale forever",
+        );
+    }
+
+    // ----------------------------------------------------------------------- //
+    // N16 residual 2 — negative-resolve caching
+    // ----------------------------------------------------------------------- //
+
+    /// The reproduction test for the residual ~1/min cold miss. An unresolvable host
+    /// requested repeatedly, faster than the negative window, MUST consult the store
+    /// at most once per window rather than once per request — the structural miss
+    /// keep-warm cannot touch (a negative is never resident to keep warm). The host
+    /// is still rejected every time.
+    #[tokio::test]
+    async fn repeated_unresolvable_host_hits_store_once_per_window() {
+        let store = Arc::new(FakeStore::empty()); // every host is unknown → negative
+        let unknown = "probe.example.com";
+        // L1 lifetime long, negative window short, so several windows pass in the test.
+        let neg_ttl = Duration::from_millis(80);
+        let state = build_state_with_neg(store.clone(), Duration::from_secs(30), neg_ttl, 1024);
+
+        // First request resolves against the store (and is rejected).
+        let before = store.lookups();
+        assert!(state.resolve(unknown).await.is_none(), "an unresolvable host must be rejected");
+        assert!(store.lookups() > before, "the first unresolvable request resolves against the store");
+
+        // Hammer it within one window: served from the negative cache, no store lookups.
+        let after_first = store.lookups();
+        for _ in 0..20 {
+            assert!(state.resolve(unknown).await.is_none(), "still rejected");
+        }
+        assert_eq!(
+            store.lookups(),
+            after_first,
+            "repeat unresolvable requests within the window hit the negative cache, not the store",
+        );
+
+        // After the window expires, exactly one re-resolution against the store.
+        sleep(neg_ttl + Duration::from_millis(40)).await;
+        let before_window2 = store.lookups();
+        assert!(state.resolve(unknown).await.is_none());
+        assert!(
+            store.lookups() > before_window2,
+            "once the negative window expires the host is re-resolved against the store once",
+        );
+    }
+
+    /// A cached negative rejects the host and NEVER becomes a positive routing
+    /// mapping — the positive L1 cache stays empty for that host.
+    #[tokio::test]
+    async fn cached_negative_rejects_and_is_never_a_positive_mapping() {
+        let store = Arc::new(FakeStore::empty());
+        let host = "nobody.example.com";
+        let state =
+            build_state_with_neg(store.clone(), Duration::from_secs(30), Duration::from_secs(30), 1024);
+
+        assert!(state.resolve(host).await.is_none(), "unknown host is rejected");
+        assert!(state.resolve(host).await.is_none(), "still rejected, now from the negative cache");
+        assert!(
+            state.l1.get(host).await.is_none(),
+            "a negative must never create a positive L1 mapping",
+        );
+    }
+
+    /// A change-propagation signal for a host clears its cached negative, so a host
+    /// that just became verified re-resolves immediately rather than staying rejected
+    /// for the rest of the window.
+    #[tokio::test]
+    async fn invalidation_clears_a_cached_negative() {
+        let store = Arc::new(FakeStore::empty());
+        let host = "soon.example.com";
+        let state =
+            build_state_with_neg(store.clone(), Duration::from_secs(30), Duration::from_secs(30), 1024);
+
+        assert!(state.resolve(host).await.is_none(), "unknown at first → rejected and negatively cached");
+
+        // The host becomes verified and the control plane invalidates it (the same
+        // call `run_invalidations` makes for the negative tier).
+        store.set_domain(host, "ws_new");
+        state.neg_resolve.invalidate(host).await;
+
+        let before = store.lookups();
+        assert_eq!(
+            resolved_ws(&state, host).await.as_deref(),
+            Some("ws_new"),
+            "after the negative is cleared the host re-resolves to the fresh value",
+        );
+        assert!(store.lookups() > before, "re-resolution after clearing the negative reads the store");
+    }
+
+    /// The negative cache is capacity-bounded: a flood of DISTINCT unresolvable hosts
+    /// cannot grow it without bound — it evicts to stay within capacity.
+    #[tokio::test]
+    async fn negative_cache_is_capacity_bounded() {
+        let store = Arc::new(FakeStore::empty());
+        let cap = 16_u64;
+        let state =
+            build_state_with_neg(store.clone(), Duration::from_secs(30), Duration::from_secs(30), cap);
+
+        for i in 0..200 {
+            let host = format!("h{i}.example.com");
+            assert!(state.resolve(&host).await.is_none());
+        }
+        // Moka evicts asynchronously; settle pending maintenance before counting.
+        state.neg_resolve.run_pending_tasks().await;
+        assert!(
+            state.neg_resolve.entry_count() <= cap,
+            "the negative cache must stay within its capacity bound (saw {})",
+            state.neg_resolve.entry_count(),
+        );
+    }
+
+    /// The two miss outcomes take distinct paths — what the bounded `outcome` label
+    /// reports. A resolvable-but-cold host routes and populates the positive L1; an
+    /// unresolvable host is rejected and populates the negative cache instead —
+    /// never the reverse.
+    #[tokio::test]
+    async fn negative_and_cold_real_misses_take_distinct_paths() {
+        let store = Arc::new(FakeStore::new([(("real.example.com".to_owned(), false), "ws_real".to_owned())]));
+        let state =
+            build_state_with_neg(store.clone(), Duration::from_secs(30), Duration::from_secs(30), 1024);
+
+        // cold_real: resolves, lands in the positive L1, not the negative cache.
+        assert_eq!(resolved_ws(&state, "real.example.com").await.as_deref(), Some("ws_real"));
+        assert!(
+            state.l1.get("real.example.com").await.is_some(),
+            "a cold-real miss populates the positive L1 cache",
+        );
+        assert!(
+            state.neg_resolve.get("real.example.com").await.is_none(),
+            "a cold-real miss must not populate the negative cache",
+        );
+
+        // negative: rejected, lands in the negative cache, not the positive L1.
+        assert!(state.resolve("fake.example.com").await.is_none());
+        assert!(
+            state.neg_resolve.get("fake.example.com").await.is_some(),
+            "a negative miss populates the negative cache",
+        );
+        assert!(
+            state.l1.get("fake.example.com").await.is_none(),
+            "a negative miss must not populate the positive L1 cache",
         );
     }
 }

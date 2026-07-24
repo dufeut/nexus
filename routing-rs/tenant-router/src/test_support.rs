@@ -176,12 +176,29 @@ impl RoutingStore for FakeStore {
 
 /// Build a ready, L1-only `AppState` over `store` with the given L1 lifetime, so
 /// the real `resolve`/`api::router` paths run against the fake. `ttl` is the L1
-/// `time_to_live`; the keep-warm refresh point derives from it.
+/// `time_to_live`; the keep-warm refresh point derives from it. The negative-resolve
+/// cache inherits `ttl` as its window and a roomy capacity — enough for every test
+/// except the capacity-bound one, which uses [`build_state_with_neg`].
 pub(crate) fn build_state(store: Arc<dyn RoutingStore>, ttl: Duration) -> AppState {
+    build_state_with_neg(store, ttl, ttl, 1024)
+}
+
+/// Like [`build_state`] but with explicit control over the negative-resolve cache's
+/// window and capacity, for the N16-residual-2 negative-caching tests.
+pub(crate) fn build_state_with_neg(
+    store: Arc<dyn RoutingStore>,
+    ttl: Duration,
+    neg_ttl: Duration,
+    neg_capacity: u64,
+) -> AppState {
     AppState {
         l1: Cache::builder().max_capacity(1024).time_to_live(ttl).build(),
         l2: None,
         neg: Cache::builder().max_capacity(1024).build(),
+        neg_resolve: Cache::builder()
+            .max_capacity(neg_capacity)
+            .time_to_live(neg_ttl)
+            .build(),
         store,
         l2_ttl: 60,
         // Keep-warm refresh point derived from the L1 lifetime, exactly as `main`
