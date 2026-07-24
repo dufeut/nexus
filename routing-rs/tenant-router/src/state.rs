@@ -180,27 +180,24 @@ impl AppState {
         let l2 = self.l2.clone();
         let l2_ttl = self.l2_ttl;
         let key2 = key.clone();
-        match self
+        if let Ok(cached) = self
             .l1
             .try_get_with(key.clone(), load_decision(store, l2, l2_ttl, key2))
             .await
         {
-            Ok(cached) => {
-                METRICS.cache_misses.add(
-                    1,
-                    &[KeyValue::new("tier", "l1"), KeyValue::new("outcome", "cold_real")],
-                );
-                Some(cached.decision)
-            }
-            Err(_) => {
-                // Unresolvable → remember the negative for the short window and reject.
-                self.neg_resolve.insert(key, ()).await;
-                METRICS.cache_misses.add(
-                    1,
-                    &[KeyValue::new("tier", "l1"), KeyValue::new("outcome", "negative")],
-                );
-                None
-            }
+            METRICS.cache_misses.add(
+                1,
+                &[KeyValue::new("tier", "l1"), KeyValue::new("outcome", "cold_real")],
+            );
+            Some(cached.decision)
+        } else {
+            // Unresolvable → remember the negative for the short window and reject.
+            self.neg_resolve.insert(key, ()).await;
+            METRICS.cache_misses.add(
+                1,
+                &[KeyValue::new("tier", "l1"), KeyValue::new("outcome", "negative")],
+            );
+            None
         }
     }
 
