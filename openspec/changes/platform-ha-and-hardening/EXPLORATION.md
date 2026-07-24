@@ -255,10 +255,19 @@ no Cockroach needed. Cockroach re-enters only for active-active writes / residen
    Helm render guard + charts now supply it), and the SLO/burn-rate layer (Adopt Sloth v0.16.0 →
    generated MWMB rules, per-environment, promtool-verified). B and D below remain parked; the
    recorded multi-region driver is failure-survival → CNPG.
-2. Resolve **Open Decision 1** (multi-region driver) → then propose either:
-   - `B-floor` (signing coverage + allowlist strip + key rotation) as standalone hardening, and
-     park D; **or**
-   - the `B-gate + D` program: `NatsInvalidations` adapter behind the `Invalidations` port
-     (step 1 of §4), CNPG deployment (if failure-survival), edge↔box mTLS.
-3. Gate the DB + transport choices through **`/opsx:decide`** (Rent>Adopt>Extend>Fork>Build) and
-   record into the change's `design.md`.
+2. ~~`B-floor` standalone hardening~~ — **DELIVERED** as changes `b-floor-trust-hardening` +
+   `automate-signing-key-rotation` (2026-07-09, both archived). All three surfaces shipped:
+   entitlements/suspended now **signed** into the ES256 contract (Open Decision 3 resolved →
+   *extend the JWS*, accepting `exp`-bounded staleness; bare `x-user-entitlements`/`-suspended`
+   headers retired, not just supplemented); client-header strip moved to an **allowlist /
+   prefix default-drop** (`tenant-router/src/strip.rs` authoritative; Envoy denylist demoted to
+   coarse defense-in-depth); signing-key rotation **automated via OpenBao Transit** (ECDSA-P256,
+   two-key overlap, watch-channel JWKS swap; manual openssl now break-glass only).
+3. **The A / B-floor operational-defensive sequence is now COMPLETE.** D (multi-region: `B-gate` +
+   CNPG + NATS) **remains parked** — start it only if multi-region becomes real within ~1yr, via
+   `NatsInvalidations` behind the `Invalidations` port (§4 step 1, reversible) → CNPG deployment →
+   edge↔box mTLS, gated through **`/opsx:decide`**. The only *product/revenue*-shaped frontier
+   (**C** — self-service wildcard / plan-tier depth, §0) is the natural next explore now that the
+   platform is operationally solid. Residual polish (non-frontier): OpenBao static `BAO_TOKEN` →
+   k8s-auth role; tighten `CLIENT_HINT_ALLOWLIST`; drop the superseded deploy-time
+   `OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE` env var (N16 in-code pin supersedes it).
