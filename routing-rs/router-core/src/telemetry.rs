@@ -30,7 +30,7 @@ use opentelemetry_appender_tracing::layer::OpenTelemetryTracingBridge;
 use opentelemetry_otlp::{LogExporter, MetricExporter, SpanExporter};
 use opentelemetry_sdk::Resource;
 use opentelemetry_sdk::logs::SdkLoggerProvider;
-use opentelemetry_sdk::metrics::SdkMeterProvider;
+use opentelemetry_sdk::metrics::{SdkMeterProvider, Temporality};
 use opentelemetry_sdk::propagation::TraceContextPropagator;
 use opentelemetry_sdk::trace::{Sampler, SdkTracerProvider};
 use tracing_opentelemetry::OpenTelemetrySpanExt as _;
@@ -215,7 +215,15 @@ fn build_providers(res: Resource) -> Result<Providers, opentelemetry_otlp::Expor
         .with_batch_exporter(log_exporter)
         .build();
 
-    let metric_exporter = MetricExporter::builder().with_tonic().build()?;
+    // Cumulative temporality (box-telemetry-contract): VictoriaMetrics answers
+    // histogram_quantile and bucket-derived slow-counts correctly only over monotonic,
+    // non-negative cumulative buckets — delta buckets go non-monotonic under rate() and
+    // yield negative latency SLIs. Set explicitly so the choice is owned here and
+    // overrides any deploy-time OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE.
+    let metric_exporter = MetricExporter::builder()
+        .with_tonic()
+        .with_temporality(Temporality::Cumulative)
+        .build()?;
     let meter = SdkMeterProvider::builder()
         .with_resource(res)
         .with_periodic_exporter(metric_exporter)
