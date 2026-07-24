@@ -632,3 +632,37 @@ readable; today it yields negative ratios and blocks any precise SLO check. (2) 
 the histogram fixed, confirm whether keep-warm removes the ~1/min cold event or whether the separate
 ~60 s mechanism drives it (reopen A.1). N16's operational goal — no false page — is **met**; these are
 quality/observability follow-ups, not a live incident._
+
+**UPDATE — both residuals now CODE-MERGED + RELEASED as v0.0.9, pending edge roll (nexus, 2026-07-24).**
+Both residuals went through the full OpenSpec pipeline and are on `main`; nexus release **v0.0.9**
+is cut (appVersion 0.0.8→0.0.9; CI green; all six `ghcr.io/dufeutech/*:0.0.9` built; plane OCI
+charts `identity-plane 0.2.2` + `routing-plane 0.3.2` published). **Not deployed yet** — takes effect
+only after infra re-vendors the chart and rolls the edge to 0.0.9. Both are observability/behavior
+changes, so the verdicts below are *unanswerable until rollout*.
+
+- **Residual 1 (observability) — CUMULATIVE histogram temporality.** `identity-core` and `router-core`
+  now pin `Temporality::Cumulative` on the OTLP metric exporter, so the latency SLI reads
+  non-negative/monotonic under `histogram_quantile` / slow-count (removes the "30m SLI came back
+  negative" blocker above). Discovery mid-implementation: the `opentelemetry-otlp` crate default is
+  *already cumulative*, so prod's delta is **not** a code default — it comes from a deploy-time
+  `OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE` (likely `lowmemory`, which forces histograms
+  delta but leaves counters cumulative — explains why the miss *counter* read cleanly while the
+  *histogram* didn't). That env var lives in the infra-vendored chart, not the nexus repo; pinning
+  cumulative in code overrides it. **Infra reconciliation:** confirm/drop that chart env var post-roll
+  (now superseded); note `lowmemory` removal also affects synchronous-counter memory shedding. Change
+  `histogram-cumulative-temporality` (archived `2026-07-24-histogram-cumulative-temporality`).
+- **Residual 2 (root-cause) — NEGATIVE-resolve cache + miss outcome label.** Root-caused via code
+  (overturning the "hidden ~60 s cycle" lean above): `router_cache_misses{tier=l1}` increments only on
+  genuine L1 absence and keep-warm never touches it, so the recurring miss is a key L1 never holds —
+  and negatives were never cached, so a fixed-cadence probe on an *unresolvable* host paid the full
+  store lookup every window. Added a bounded short-TTL negative-resolve cache (reuses the authorize
+  `neg` window/capacity — no new knob; cleared on invalidation) plus an `outcome={cold_real|negative}`
+  label on `router_cache_misses` (allow-listed in the collector) to settle probe-vs-cold-real
+  post-deploy. Change `router-resolve-negative-cache` (archived `2026-07-24-router-resolve-negative-cache`).
+
+**Post-deploy verification (exact queries in each archived `tasks.md` — §4 for R1, §6 for R2):** SLI
+reads non-negative & monotonic and slow-count falls once cumulative is live (R1); `router_cache_misses{tier=l1}`
+for the recurring negative drops toward ~1/window as `router_cache_hits{tier="neg"}` rises, and the
+`outcome` split settles whether the ~1/min residual was a probe-driven negative (→ R2 closed) or a
+genuine cold-real / distinct ~60 s mechanism (→ reopen A.1). Record the outcome here under N16 once the
+0.0.9 edge roll is verified._
