@@ -1,4 +1,18 @@
-## ADDED Requirements
+# signing-key-custodian-auth
+
+## Purpose
+
+Governs how the signing plane proves its identity to the **key custodian** — the store that
+holds the contract-signing key material `identity-contract-signing` exports and rotates. The
+plane authenticates with its own **workload identity**, exchanged at runtime for a
+**short-lived** custodian credential that is re-acquired on expiry, so there is no long-lived
+custodian secret at rest. Because signing is performed locally, a failure to obtain a
+credential bounds to **stalled rotation** and never to unsigned traffic. A static-credential
+fallback is retained for environments without a workload-identity provider. This capability
+owns the custodian *authentication* boundary; the key lifecycle it authenticates for is owned
+by `identity-contract-signing`.
+
+## Requirements
 
 ### Requirement: Custodian credential is derived from workload identity
 
@@ -33,9 +47,9 @@ intervention, so a disclosed credential is usable only within its lease window.
 
 ### Requirement: Custodian-authentication failure never produces unsigned traffic
 
-Because signing is performed locally against already-provisioned key material, a failure
-to obtain a custodian credential SHALL block only key rotation and refresh — never the
-signing of in-flight requests. Such a failure MUST surface as a loud, operator-visible
+A failure to obtain a custodian credential SHALL block only key rotation and refresh —
+never the signing of in-flight requests — because signing is performed locally against
+already-provisioned key material. Such a failure MUST surface as a loud, operator-visible
 warning rather than degrade silently.
 
 #### Scenario: Custodian unreachable while steady-state signing continues
@@ -61,10 +75,10 @@ against other services that trust the same workload identity.
 
 ### Requirement: Static-credential fallback for environments without workload identity
 
-In environments that do not provide a workload-identity mechanism (for example local
-development), the plane MAY authenticate to the custodian using a statically supplied
-credential. The authentication mode SHALL be selectable by configuration, and switching
-modes SHALL NOT change any other signing behavior.
+The plane SHALL support a static-credential fallback for environments that do not provide
+a workload-identity mechanism (for example local development), authenticating to the
+custodian with a statically supplied credential. The authentication mode SHALL be
+selectable by configuration, and switching modes SHALL NOT change any other signing behavior.
 
 #### Scenario: Local environment uses a static credential
 - **WHEN** the plane runs where no workload-identity provider is available and a static custodian credential is configured
