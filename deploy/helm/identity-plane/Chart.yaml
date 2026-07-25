@@ -7,6 +7,12 @@ description: >-
   (../../../INFO.md §4/§7) production deployment.
 type: application
 # Chart (package) version — bump on template changes; independent of appVersion.
+# 0.2.3: appVersion 0.0.9 -> 0.0.10 — signing-key-custodian-auth: the sidecar authenticates
+# to OpenBao via kubernetes workload identity (short-lived projected-SA-token login) instead
+# of a static token. TEMPLATE CHANGE: adds a dedicated ServiceAccount (automount off) + an
+# audience-scoped projected token volume/mount, and gates them on
+# sidecar.signing.transit.kubernetes.role; the static-token path is the fallback. New image
+# carries the KubernetesAuth authenticator.
 # 0.2.2: appVersion 0.0.8 -> 0.0.9 — identity-core cumulative OTLP histogram temporality
 # (N16 residual 1): the metric exporter now pins Temporality::Cumulative so latency SLIs
 # read non-negative/monotonic under histogram_quantile / slow-count. Image-tag bump only;
@@ -22,11 +28,11 @@ type: application
 # named-token pepper (authzAdmin.tokenPepper.*) and legacy migration
 # (authzAdmin.legacyTokenOk); render now FAILS if no posture is selected.
 # BREAKING: a token-only authzAdmin config now also requires legacyTokenOk=true.
-version: 0.2.2
+version: 0.2.3
 # The first-party image release this chart deploys. It is the DEFAULT image tag (an
 # operator can still override via images.tag / global.image.tag), so it MUST equal the
 # tag the images are published under — keep it in lockstep with the release.
-appVersion: "0.0.9"
+appVersion: "0.0.10"
 keywords:
   - identity
   - envoy
