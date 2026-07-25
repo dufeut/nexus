@@ -267,11 +267,21 @@ plane's fullname even from the umbrella so both consume the SAME token Secret.
 - { name: SIGNING_TRANSIT_KEY, value: {{ required "sidecar.signing.transit.keyName is required when transit is enabled" $s.transit.keyName | quote }} }
 - { name: SIGNING_TRANSIT_MOUNT, value: {{ $s.transit.mount | quote }} }
 - { name: BAO_ADDR, value: {{ required "sidecar.signing.transit.address is required when transit is enabled" $s.transit.address | quote }} }
+{{- if $s.transit.kubernetes.role }}
+# signing-key-custodian-auth: kubernetes workload-identity login. The sidecar exchanges its
+# projected SA JWT for a short-lived OpenBao token — NO static token secret is mounted.
+- { name: BAO_K8S_ROLE, value: {{ $s.transit.kubernetes.role | quote }} }
+- { name: BAO_K8S_AUTH_MOUNT, value: {{ $s.transit.kubernetes.authMount | quote }} }
+- { name: BAO_K8S_JWT_PATH, value: {{ $s.transit.kubernetes.jwtPath | quote }} }
+- { name: BAO_TOKEN_REFRESH_MARGIN_SECONDS, value: {{ $s.transit.kubernetes.tokenRefreshMarginSeconds | quote }} }
+{{- else }}
+# Static-token fallback (break-glass / lab): a pre-issued token from a Secret.
 - name: BAO_TOKEN
   valueFrom:
     secretKeyRef:
       name: {{ $s.transit.tokenExistingSecret | default (printf "%s-bao-token" .fullname) }}
       key: token
+{{- end }}
 - { name: SIGNING_KEY_POLL_SECONDS, value: {{ $s.transit.pollSeconds | quote }} }
 - { name: CONTRACT_MAX_CLOCK_SKEW_SECONDS, value: {{ $s.transit.maxClockSkewSeconds | quote }} }
 {{- with $s.transit.rotationPeriodSeconds }}
@@ -285,4 +295,21 @@ plane's fullname even from the umbrella so both consume the SAME token Secret.
 - { name: SIGNING_KID, value: {{ $s.kid | quote }} }
 - { name: JWKS_FILE, value: /etc/nexus/signing-jwks/jwks.json }
 {{- end }}
+{{- end -}}
+
+{{/*
+signing-key-custodian-auth: whether the sidecar authenticates to OpenBao via kubernetes
+workload identity (a role is configured) rather than a static token. Gates the dedicated
+ServiceAccount + audience-scoped projected token volume.
+*/}}
+{{- define "identity-plane.k8sAuthEnabled" -}}
+{{- $s := .Values.sidecar.signing -}}
+{{- if and $s.enabled $s.transit.enabled $s.transit.kubernetes.role -}}true{{- end -}}
+{{- end -}}
+
+{{/*
+The plane's ServiceAccount name — the workload identity the OpenBao k8s-auth role binds to.
+*/}}
+{{- define "identity-plane.serviceAccountName" -}}
+{{- printf "%s-signer" (include "identity-plane.fullname" .) -}}
 {{- end -}}

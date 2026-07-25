@@ -32,7 +32,11 @@ below is retained as a **break-glass fallback** only.
 | `SIGNING_TRANSIT_KEY` | Transit key name; presence enables the managed path. | `identity-contract-signing` |
 | `SIGNING_TRANSIT_MOUNT` | Transit engine mount. | `transit` |
 | `BAO_ADDR` / `VAULT_ADDR` | OpenBao API URL. | `http://openbao.openbao:8200` |
-| `BAO_TOKEN` / `VAULT_TOKEN` | The plane's OpenBao token (a least-privilege role). | *(from a Secret)* |
+| `BAO_K8S_ROLE` | OpenBao Kubernetes-auth role. **Presence selects workload-identity auth** (the production norm — see §1a); no static token. | `identity-signer` |
+| `BAO_K8S_AUTH_MOUNT` | The k8s auth method mount path. | `kubernetes` |
+| `BAO_K8S_JWT_PATH` | Path to the pod's audience-scoped projected SA token. | `/var/run/secrets/openbao/serviceaccount/token` |
+| `BAO_TOKEN_REFRESH_MARGIN_SECONDS` | Re-acquire the token this long before its lease ends. | `30` |
+| `BAO_TOKEN` / `VAULT_TOKEN` | **Static-token fallback**, used only when `BAO_K8S_ROLE` is unset (break-glass / lab). | *(from a Secret)* |
 | `SIGNING_ISSUER` | The `iss` claim; boxes pin this exact string. | `https://identity.nexus` |
 | `CONTRACT_TOKEN_TTL_SECONDS` | Token lifetime (short — minted per request). | `60` |
 | `CONTRACT_MAX_CLOCK_SKEW_SECONDS` | Skew budget; overlap = TTL + this. | `60` |
@@ -62,9 +66,61 @@ path "transit/keys/identity-contract-signing/rotate"          { capabilities = [
 EOF
 ```
 
-In production bind that policy to a **Kubernetes-auth role** for the plane's service
-account rather than issuing a static token. Locally, `deploy/compose/signing/transit-init.sh`
-does the enable + key create against the bundled dev OpenBao.
+Bind that policy to a **Kubernetes-auth role** (§1a) — the production norm — rather than
+issuing a static token. Locally, `deploy/compose/signing/transit-init.sh` does the enable +
+key create against the bundled dev OpenBao (static-token path).
+
+### 1a. Authenticating to OpenBao — workload identity (signing-key-custodian-auth)
+
+In production the plane does **not** hold a static OpenBao token. It authenticates with its
+own **projected Kubernetes service-account JWT**, exchanged at runtime for a **short-lived**
+token — re-acquired on expiry, held only in memory, with **no long-lived secret at rest**.
+
+Because signing is local (Mode B), OpenBao is reached only at rotation/poll boundaries — so
+if a token cannot be obtained, **only the next rotation stalls** (a loud warning); in-flight
+signing continues off the already-exported key, and a persistent failure still falls back to
+the break-glass PEM. Auth never produces unsigned traffic.
+
+Bind the least-privilege policy to a k8s-auth role for the plane's ServiceAccount, scoped to
+the audience the chart mints the projected token for:
+
+```sh
+bao auth enable kubernetes   # once
+bao write auth/kubernetes/config kubernetes_host="https://kubernetes.default.svc"
+
+bao write auth/kubernetes/role/identity-signer \
+    bound_service_account_names=<release>-identity-plane-signer \
+    bound_service_account_namespaces=<namespace> \
+    audience=openbao \
+    token_policies=identity-signing \
+    ttl=10m
+```
+
+Chart wiring (`deploy/helm/identity-plane`, `sidecar.signing.transit.kubernetes`):
+
+```yaml
+sidecar:
+  signing:
+    enabled: true
+    transit:
+      enabled: true
+      kubernetes:
+        role: identity-signer   # presence selects workload-identity auth; no static token
+        audience: openbao        # MUST equal the role's bound audience
+```
+
+The chart then creates the `-signer` ServiceAccount (`automountServiceAccountToken: false`),
+mounts an audience-scoped projected token (`expirationSeconds: 600`) at `BAO_K8S_JWT_PATH`,
+and renders **no** `BAO_TOKEN` Secret. The audience binding means a captured token cannot be
+replayed against the Kubernetes API or other services.
+
+**Rollback:** unset `kubernetes.role` (and supply a `BAO_TOKEN`/`tokenExistingSecret`) to
+return to the static-token path — no other signing behavior changes.
+
+> **Follow-up (out of scope here):** the ACME-account Transit consumer
+> (`deploy/caddy/acme-account-transit-init.sh`, a different plane) still uses a static
+> `root` token. The same workload-identity hardening applies there and is left as a
+> separate change.
 
 ### Rotate
 

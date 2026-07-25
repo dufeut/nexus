@@ -47,11 +47,11 @@ data:
 ---
 {{- end }}
 {{- /*
-automate-signing-key-rotation: the plane's OpenBao token Secret (dev convenience). In
-production leave `token` empty and point `tokenExistingSecret` at a Secret populated
-out-of-band from a least-privilege Kubernetes-auth role.
+automate-signing-key-rotation: the plane's OpenBao STATIC token Secret (dev convenience).
+Rendered only on the static-token path — when `transit.kubernetes.role` is set the plane
+authenticates via workload identity and no token Secret exists (signing-key-custodian-auth).
 */ -}}
-{{- if and $s.transit.enabled $s.transit.token (not $s.transit.tokenExistingSecret) }}
+{{- if and $s.transit.enabled (not $s.transit.kubernetes.role) $s.transit.token (not $s.transit.tokenExistingSecret) }}
 apiVersion: v1
 kind: Secret
 metadata:

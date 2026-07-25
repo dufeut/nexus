@@ -17,7 +17,7 @@ use policy_cedar::CedarPdp;
 use store_postgres::{HmacSecretHasher, PgApiKeyReader};
 
 use crate::state::{ApiKeyAuth, IDENTITY_CONTRACT_VERSION};
-use crate::{rotation, signer, transit};
+use crate::{authenticator, rotation, signer, transit};
 
 /// Construct the ES256 contract signer from the environment (identity-contract-signing).
 ///
@@ -144,9 +144,12 @@ async fn build_transit_rotation(key_name: String) -> Result<SigningSetup, Box<dy
     let address = env::var("BAO_ADDR")
         .or_else(|_| env::var("VAULT_ADDR"))
         .unwrap_or_else(|_| "http://127.0.0.1:8200".to_owned());
-    let token = env::var("BAO_TOKEN")
-        .or_else(|_| env::var("VAULT_TOKEN"))
-        .map_err(|_| "SIGNING_TRANSIT_KEY set but neither BAO_TOKEN nor VAULT_TOKEN is set")?;
+    // Custodian authentication (signing-key-custodian-auth): kubernetes workload identity
+    // when `BAO_K8S_ROLE` is set, else a static `BAO_TOKEN`/`VAULT_TOKEN`. Absent both, we
+    // cannot reach Transit — surface it so `build_signing` falls back to break-glass PEM.
+    let auth = authenticator::from_env(&address).ok_or(
+        "SIGNING_TRANSIT_KEY set but no custodian auth configured (set BAO_K8S_ROLE or BAO_TOKEN/VAULT_TOKEN)",
+    )?;
     let mount = env::var("SIGNING_TRANSIT_MOUNT").unwrap_or_else(|_| "transit".to_owned());
     let issuer =
         env::var("SIGNING_ISSUER").unwrap_or_else(|_| "https://identity.nexus".to_owned());
@@ -172,8 +175,7 @@ async fn build_transit_rotation(key_name: String) -> Result<SigningSetup, Box<dy
         .ok()
         .and_then(|v| v.parse().ok());
 
-    let provider = transit::TransitKeyProvider::new(address, token, mount, key_name)
-        .map_err(|e| format!("build OpenBao Transit provider: {e}"))?;
+    let provider = transit::TransitKeyProvider::new(address, auth, mount, key_name);
     let cfg = rotation::RotationConfig {
         issuer,
         contract_version: IDENTITY_CONTRACT_VERSION.to_owned(),
