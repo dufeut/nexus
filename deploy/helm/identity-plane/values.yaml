@@ -249,10 +249,22 @@ sidecar:
       address: "http://openbao.openbao:8200"    # the OpenBao API URL
       mount: "transit"                            # the Transit engine mount path
       keyName: "identity-contract-signing"        # the ecdsa-p256 key; each version is a kid
-      # The plane's OpenBao token. Production: bind a Kubernetes-auth role to a least-
-      # privilege policy (export public/signing key + rotate on this one key), create the
-      # token Secret out-of-band, and set `tokenExistingSecret` (key `token`); leave `token`
-      # empty. Dev only: paste a token into `token` and the chart creates the Secret.
+      # signing-key-custodian-auth: how the plane authenticates to OpenBao. Set
+      # `kubernetes.role` to make the sidecar log in with its own projected service-account
+      # JWT (short-lived token, NO static secret at rest) — the production norm. Leave it
+      # empty to keep the static-token path below (break-glass / lab).
+      kubernetes:
+        role: ""                 # OpenBao k8s-auth role bound to this plane's service account
+        authMount: "kubernetes"  # the k8s auth method mount path
+        # The audience the OpenBao role expects (its `bound_audiences`). REQUIRED when
+        # `role` is set — the projected SA token is minted for exactly this audience so it
+        # cannot be replayed against the Kubernetes API or other services.
+        audience: ""
+        jwtPath: "/var/run/secrets/openbao/serviceaccount/token"
+        tokenRefreshMarginSeconds: 30  # re-acquire this long before the lease ends
+      # Static-token fallback (used only when `kubernetes.role` is empty). Dev only: paste a
+      # token into `token` and the chart creates the Secret. Otherwise create the Secret
+      # out-of-band and set `tokenExistingSecret` (key `token`); leave `token` empty.
       tokenExistingSecret: ""
       token: ""
       # Plane-driven scheduled rotation period (seconds). Empty ⇒ the plane only mirrors

@@ -59,6 +59,7 @@ mod api_key_cache;
 // Transit adapter (transit, Mode B local signing) is the production source; the rotation
 // manager (rotation) drives cut-over + generates the published JWKS + enforces the
 // two-key overlap window. The manual `SIGNING_KEY_PATH` PEM stays a break-glass fallback.
+mod authenticator;
 mod keyprovider;
 mod rotation;
 mod transit;

@@ -504,6 +504,7 @@ mod tests {
 
         use rustls::crypto::ring;
 
+        use crate::authenticator::{Authenticator, StaticToken};
         use crate::keyprovider::KeyProvider;
         use crate::transit::TransitKeyProvider;
 
@@ -517,12 +518,16 @@ mod tests {
         let token = env::var("TEST_BAO_TOKEN").unwrap_or_else(|_| "root".to_owned());
         let key_name = "identity-contract-signing".to_owned();
 
-        // The real vaultrs Transit adapter (Mode B). Keep the concrete Arc so we can
-        // `rotate()` it directly, and hand an upcast clone to the rotation manager.
-        let provider = Arc::new(
-            TransitKeyProvider::new(address, token, "transit".to_owned(), key_name)
-                .expect("build Transit provider"),
-        );
+        // The real vaultrs Transit adapter (Mode B), authenticated with a static token.
+        // Keep the concrete Arc so we can `rotate()` it directly, and hand an upcast clone
+        // to the rotation manager.
+        let auth: Arc<dyn Authenticator> = Arc::new(StaticToken::new(token));
+        let provider = Arc::new(TransitKeyProvider::new(
+            address,
+            auth,
+            "transit".to_owned(),
+            key_name,
+        ));
         let dyn_provider: Arc<dyn KeyProvider> = provider.clone();
 
         // Bootstrap: exercises public_versions (public PEM -> JWK) + export_private_pem
