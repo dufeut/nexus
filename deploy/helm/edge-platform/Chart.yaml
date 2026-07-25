@@ -11,6 +11,13 @@ description: >-
   Stores (PostgreSQL, optional Redis) and ZITADEL are external.
 type: application
 # Chart (package) version — bump on template changes; independent of appVersion.
+# 0.4.3: appVersion 0.0.9 -> 0.0.10 — ships the 0.0.10 first-party images carrying the
+# identity signing-key-custodian-auth release (the sidecar authenticates to OpenBao via
+# kubernetes workload identity instead of a static token). TEMPLATE CHANGE: the combined
+# edge now mounts the audience-scoped projected SA token + runs as the identity subchart's
+# signer ServiceAccount when identity-plane.sidecar.signing.transit.kubernetes.role is set,
+# at parity with the standalone identity edge (else k8s-auth would be wired on the standalone
+# edge but not here). Subchart pins tracked to routing-plane 0.3.3 / identity-plane 0.2.3.
 # 0.4.2: appVersion 0.0.8 -> 0.0.9 — ships the 0.0.9 first-party images on the combined
 # edge, carrying the N16 residual fixes: router negative-resolve cache (ends the structural
 # ~1/min request-path cold miss) and cumulative OTLP histogram temporality across both
@@ -38,11 +45,11 @@ type: application
 # 0.2.1: wire identity-contract signing into the COMBINED edge (infra N11) — the
 # co-located identity sidecar now mints + publishes JWKS on :9210 like the standalone
 # edge when identity-plane.sidecar.signing.enabled. No image change (appVersion 0.0.7).
-version: 0.4.2
+version: 0.4.3
 # The first-party image release this umbrella deploys. It is the DEFAULT tag for the
 # combined edge's images (operators can override via global.image.tag), so it MUST
 # equal the tag the images are published under — keep it in lockstep with the release.
-appVersion: "0.0.9"
+appVersion: "0.0.10"
 keywords:
   - identity
   - routing
@@ -53,8 +60,8 @@ maintainers:
   - name: edge-platform
 dependencies:
   - name: routing-plane
-    version: "0.3.2"
+    version: "0.3.3"
     repository: "file://../routing-plane"
   - name: identity-plane
-    version: "0.2.2"
+    version: "0.2.3"
     repository: "file://../identity-plane"
