@@ -7,6 +7,10 @@ description: >-
   (../../../INFO.md §4/§7) production deployment.
 type: application
 # Chart (package) version — bump on template changes; independent of appVersion.
+# 0.2.4: TEMPLATE CHANGE — add tool-agnostic {membershipSync,authzAdmin}.deploymentAnnotations
+# passthroughs onto each Deployment's top-level metadata.annotations (empty default). Lets a
+# consumer attach operator concerns (e.g. a secret-reload watcher's trigger) without this
+# chart depending on any specific watcher. No image/appVersion change.
 # 0.2.3: appVersion 0.0.9 -> 0.0.10 — signing-key-custodian-auth: the sidecar authenticates
 # to OpenBao via kubernetes workload identity (short-lived projected-SA-token login) instead
 # of a static token. TEMPLATE CHANGE: adds a dedicated ServiceAccount (automount off) + an
@@ -28,7 +32,7 @@ type: application
 # named-token pepper (authzAdmin.tokenPepper.*) and legacy migration
 # (authzAdmin.legacyTokenOk); render now FAILS if no posture is selected.
 # BREAKING: a token-only authzAdmin config now also requires legacyTokenOk=true.
-version: 0.2.3
+version: 0.2.4
 # The first-party image release this chart deploys. It is the DEFAULT image tag (an
 # operator can still override via images.tag / global.image.tag), so it MUST equal the
 # tag the images are published under — keep it in lockstep with the release.

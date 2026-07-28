@@ -10,6 +10,12 @@ metadata:
   labels:
     {{- include "routing-plane.labels" . | nindent 4 }}
     {{- include "routing-plane.selectorLabels" (dict "ctx" . "component" "control-plane") | nindent 4 }}
+  {{- with .Values.controlPlane.deploymentAnnotations }}
+  # Operator-supplied workload annotations (e.g. a secret-reload watcher's trigger).
+  # Tool-agnostic passthrough — this chart does not depend on any specific watcher.
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
 spec:
   # Single writer is sufficient (admin path, low volume); scaling it is safe but
   # unnecessary. Schema bootstrap is idempotent if you do run more than one.

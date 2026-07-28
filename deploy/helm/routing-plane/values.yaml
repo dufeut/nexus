@@ -145,6 +145,10 @@ controlPlane:
   replicas: 1
   logFormat: "json"
   logLevel: "info"
+  # Extra annotations set on the control-plane Deployment's top-level metadata.
+  # Tool-agnostic passthrough for operator concerns (e.g. a secret-reload watcher's
+  # trigger). Empty by default — the chart depends on no specific watcher.
+  deploymentAnnotations: {}
   # Admin-auth gate (RFC C16 admin boundary). The data endpoints mutate the
   # authoritative routing store, so they are fail-closed: the 0.0.7 control-plane
   # binary REFUSES TO START unless exactly one posture below is selected. This chart

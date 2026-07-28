@@ -300,6 +300,10 @@ authzAdmin:
   replicas: 1                   # not on the hot path; idempotent writes
   logFormat: "json"
   logLevel: "INFO"
+  # Extra annotations set on the authz-admin Deployment's top-level metadata.
+  # Tool-agnostic passthrough for operator concerns (e.g. a secret-reload watcher's
+  # trigger). Empty by default — the chart depends on no specific watcher.
+  deploymentAnnotations: {}
   # Admin-auth gate, fail-closed (mirrors the routing control-plane). The 0.0.7
   # authz-admin binary REFUSES TO START unless exactly one posture below is selected;
   # this chart renders that choice and FAILS at `helm template` if none is set, so a
@@ -366,6 +370,10 @@ membershipSync:
   backstopIntervalSeconds: 600
   logFormat: "json"
   logLevel: "INFO"
+  # Extra annotations set on the membership-sync Deployment's top-level metadata.
+  # Tool-agnostic passthrough for operator concerns (e.g. a secret-reload watcher's
+  # trigger). Empty by default — the chart depends on no specific watcher.
+  deploymentAnnotations: {}
   resources:
     requests: { cpu: "50m", memory: "64Mi" }
     limits: { cpu: "500m", memory: "128Mi" }

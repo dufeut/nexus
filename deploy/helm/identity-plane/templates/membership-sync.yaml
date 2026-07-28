@@ -7,6 +7,12 @@ metadata:
   labels:
     {{- include "identity-plane.labels" . | nindent 4 }}
     {{- include "identity-plane.selectorLabels" (dict "ctx" . "component" "membership-sync") | nindent 4 }}
+  {{- with .Values.membershipSync.deploymentAnnotations }}
+  # Operator-supplied workload annotations (e.g. a secret-reload watcher's trigger).
+  # Tool-agnostic passthrough — this chart does not depend on any specific watcher.
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
 spec:
   # Singleton: LISTEN + backstop are idempotent, but one replica avoids redundant
   # projection writes. Scale via sharding later if the population demands it.

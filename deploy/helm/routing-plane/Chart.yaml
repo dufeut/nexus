@@ -8,6 +8,10 @@ description: >-
   independent (../../../INFO.md §4/§7) production deployment.
 type: application
 # Chart version — bump on template changes.
+# 0.3.4: TEMPLATE CHANGE — add a tool-agnostic controlPlane.deploymentAnnotations passthrough
+# onto the control-plane Deployment's top-level metadata.annotations (empty default). Lets a
+# consumer attach operator concerns (e.g. a secret-reload watcher's trigger) without this
+# chart depending on any specific watcher. No image/appVersion change.
 # 0.3.3: appVersion 0.0.9 -> 0.0.10 — rebuilt at the 0.0.10 release for version parity with
 # the identity signing-key-custodian-auth release (kubernetes workload-identity auth to
 # OpenBao). NO routing code or template change; image-tag bump only. Chart version bumped so
@@ -33,7 +37,7 @@ type: application
 # 0.2.0: control-plane /metrics + /healthz moved to a dedicated ops port :9401
 # (off the broker-only admin :9400); probes retargeted to :9401; NetworkPolicy
 # gains allowIngressControllerFrom / allowProbesFrom + fail-closed guards.
-version: 0.3.3
+version: 0.3.4
 # The first-party image release this chart deploys. It is the DEFAULT image tag (an
 # operator can still override via images.tag / global.image.tag), so it MUST equal the
 # tag the images are published under — keep it in lockstep with the release.

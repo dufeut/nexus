@@ -13,6 +13,12 @@ metadata:
   labels:
     {{- include "identity-plane.labels" . | nindent 4 }}
     {{- include "identity-plane.selectorLabels" (dict "ctx" . "component" "authz-admin") | nindent 4 }}
+  {{- with .Values.authzAdmin.deploymentAnnotations }}
+  # Operator-supplied workload annotations (e.g. a secret-reload watcher's trigger).
+  # Tool-agnostic passthrough — this chart does not depend on any specific watcher.
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
 spec:
   # Not on the hot path; the authoring writes are idempotent. One replica is plenty.
   replicas: {{ .Values.authzAdmin.replicas }}
