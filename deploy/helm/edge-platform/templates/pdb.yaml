@@ -1,0 +1,37 @@
+{{/*
+PodDisruptionBudgets for the umbrella-owned edge workloads, part of the opt-in node-loss
+hardening posture (<workload>.hardened). maxUnavailable:1 keeps >=1 replica serving through a
+voluntary disruption (node drain/upgrade) while still permitting one replica to move. Each is
+ADDITIONALLY guarded on replicas>1 so it SELF-DISABLES if ever scaled to 1 — a
+minAvailable/maxUnavailable PDB at replicas:1 would wedge `kubectl drain` forever, blocking node
+maintenance. Default off (hardened=false) so an install that has not opted into the hardened
+scheduling posture ships no PDB. The vendored routing-plane/identity-plane singletons are
+intentionally excluded (replicas:1, off the hot path; PDBs there would only block drains).
+*/}}
+{{- if and .Values.edge.hardened (gt (int .Values.edge.replicas) 1) }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "edge-platform.fullname" . }}-edge
+  labels:
+    {{- include "edge-platform.labels" . | nindent 4 }}
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      {{- include "edge-platform.selectorLabels" (dict "ctx" . "component" "edge") | nindent 6 }}
+{{- end }}
+{{- if and .Values.frontTier.enabled .Values.frontTier.hardened (gt (int .Values.frontTier.replicas) 1) }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "edge-platform.frontTierFullname" . }}
+  labels:
+    {{- include "edge-platform.labels" . | nindent 4 }}
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      {{- include "edge-platform.selectorLabels" (dict "ctx" . "component" "front-tier") | nindent 6 }}
+{{- end }}

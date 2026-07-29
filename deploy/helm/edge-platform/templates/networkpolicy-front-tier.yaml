@@ -1,0 +1,38 @@
+{{- /*
+Admit the fronting L4 SNI router to the front tier on :443/:80 (deployment-front-tier-parity).
+
+The front-tier pods bind :443 (TLS) and :80 (HTTP->HTTPS redirect / ACME HTTP fallback). In a
+default-deny namespace they are otherwise unreachable from the entry-layer SNI router, which lives
+in its OWN namespace (`entry`, the haproxy-sni chart) — the coarse ns-level allow-from-namespaces
+admits only observability/overlay peers, NOT entry. This policy scopes exactly "entry ns → front
+tier :443/:80" so the public :443 cutover (NEXUS-DAY.md) can reach Caddy without widening the
+ns-wide admit to every edge pod on every port.
+
+ADDITIVE-safe: NetworkPolicies are OR-combined, so this does not remove the existing
+allow-from-namespaces reachability (e.g. monitoring scrape). Opt-in (frontTier.entryNetworkPolicy.enabled)
+and requires a CNI that enforces NetworkPolicy.
+*/ -}}
+{{- if and .Values.frontTier.enabled .Values.frontTier.entryNetworkPolicy.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "edge-platform.frontTierFullname" . }}-entry
+  labels:
+    {{- include "edge-platform.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "edge-platform.selectorLabels" (dict "ctx" . "component" "front-tier") | nindent 6 }}
+  policyTypes: [Ingress]
+  ingress:
+    # The fronting SNI router (ns `entry`) → front-tier TLS/HTTP listeners.
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: {{ .Values.frontTier.entryNetworkPolicy.namespace | quote }} }
+        {{- with .Values.frontTier.entryNetworkPolicy.extraAllowFrom }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      ports:
+        - { protocol: TCP, port: 443 }
+        - { protocol: TCP, port: 80 }
+{{- end }}

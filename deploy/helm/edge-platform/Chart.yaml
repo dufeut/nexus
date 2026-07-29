@@ -11,6 +11,14 @@ description: >-
   Stores (PostgreSQL, optional Redis) and ZITADEL are external.
 type: application
 # Chart (package) version — bump on template changes; independent of appVersion.
+# 0.5.0: opt-in node-loss hardening + workload-annotations passthrough (all default-off, so an
+# existing consumer's render is unchanged). New values: edge.hardened / frontTier.hardened (=>
+# REQUIRED hostname anti-affinity + roll-in-place strategy + a PodDisruptionBudget, each still
+# guarded on replicas>1); frontTier.entryNetworkPolicy (admit a fronting SNI router to :443/:80);
+# edge.deploymentAnnotations / frontTier.deploymentAnnotations (top-level metadata passthrough,
+# e.g. a secret-reload watcher's trigger). New templates pdb.yaml + networkpolicy-front-tier.yaml.
+# Consolidates the hardening/PDB/netpol/reload behavior that a consumer (infra) had been carrying
+# as local edits to its vendored copy, so it can re-vendor cleanly. No image/appVersion change.
 # 0.4.3: appVersion 0.0.9 -> 0.0.10 — ships the 0.0.10 first-party images carrying the
 # identity signing-key-custodian-auth release (the sidecar authenticates to OpenBao via
 # kubernetes workload identity instead of a static token). TEMPLATE CHANGE: the combined
@@ -45,7 +53,7 @@ type: application
 # 0.2.1: wire identity-contract signing into the COMBINED edge (infra N11) — the
 # co-located identity sidecar now mints + publishes JWKS on :9210 like the standalone
 # edge when identity-plane.sidecar.signing.enabled. No image change (appVersion 0.0.7).
-version: 0.4.3
+version: 0.5.0
 # The first-party image release this umbrella deploys. It is the DEFAULT tag for the
 # combined edge's images (operators can override via global.image.tag), so it MUST
 # equal the tag the images are published under — keep it in lockstep with the release.
@@ -60,8 +68,8 @@ maintainers:
   - name: edge-platform
 dependencies:
   - name: routing-plane
-    version: "0.3.3"
+    version: "0.3.4"
     repository: "file://../routing-plane"
   - name: identity-plane
-    version: "0.2.3"
+    version: "0.2.4"
     repository: "file://../identity-plane"

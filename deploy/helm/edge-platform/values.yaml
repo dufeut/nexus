@@ -95,6 +95,15 @@ identity-plane:
 # -------------------------------------------------------------------------- #
 edge:
   replicas: 2
+  # Opt-in node-loss hardening posture (default off). When true the combined edge renders
+  # REQUIRED hostname anti-affinity (at fixed replicas; PREFERRED under autoscaling) + a
+  # roll-in-place rollout strategy + a PodDisruptionBudget (guarded on replicas>1). Off by
+  # default so a single-node install is never forced into a hard one-per-node rule. Override
+  # scheduling entirely with .Values.affinity, which takes precedence over this.
+  hardened: false
+  # Extra annotations set on the combined-edge Deployment's top-level metadata. Tool-agnostic
+  # passthrough for operator concerns (e.g. a secret-reload watcher's trigger). Empty by default.
+  deploymentAnnotations: {}
   # ext_proc behaviour for BOTH processors (fail-closed: a routing failure must not
   # default a route, and enrichment fail-open must never weaken auth — RFC C10/C17).
   failureModeAllow: false
@@ -236,6 +245,22 @@ frontTier:
   askNetworkPolicy:
     enabled: false
     extraAllowFrom: []             # additional peers permitted to reach :9300
+  # Admit the fronting L4 SNI router (its own namespace) to the front tier on :443/:80.
+  # OPT-IN, default off (like askNetworkPolicy). A default-deny edge namespace blocks the
+  # router's namespace unless this is on; scoped so ONLY the front-tier pods gain that ns's
+  # ingress, not the whole namespace. Requires a CNI that enforces NetworkPolicy.
+  entryNetworkPolicy:
+    enabled: false
+    namespace: entry               # the SNI router's namespace (source)
+    extraAllowFrom: []             # additional peers permitted to reach :443/:80
+  # Opt-in node-loss hardening posture (default off). When true the front tier renders REQUIRED
+  # hostname anti-affinity + a roll-in-place rollout strategy + a PodDisruptionBudget (guarded on
+  # replicas>1). Off by default so a single-node install is never forced into a hard rule.
+  # Override scheduling entirely with .Values.affinity, which takes precedence over this.
+  hardened: false
+  # Extra annotations set on the front-tier Deployment's top-level metadata. Tool-agnostic
+  # passthrough for operator concerns (e.g. a secret-reload watcher's trigger). Empty by default.
+  deploymentAnnotations: {}
   resources:
     requests: { cpu: "100m", memory: "128Mi" }
     limits: { cpu: "1", memory: "256Mi" }

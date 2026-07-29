@@ -14,8 +14,22 @@ metadata:
   labels:
     {{- include "edge-platform.labels" . | nindent 4 }}
     {{- include "edge-platform.selectorLabels" (dict "ctx" . "component" "front-tier") | nindent 4 }}
+  {{- with $ft.deploymentAnnotations }}
+  # Operator-supplied workload annotations (e.g. a secret-reload watcher's trigger).
+  # Tool-agnostic passthrough — this chart does not depend on any specific watcher.
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
 spec:
   replicas: {{ $ft.replicas }}
+  {{- if $ft.hardened }}
+  strategy:
+    # Roll IN PLACE (see edge-deployment): required anti-affinity below + a surge pod risks a
+    # deadlock on the one free node. maxUnavailable:1 frees a node first; replicas:2 + PDB keep the
+    # customer-TLS front door serving through the roll.
+    type: RollingUpdate
+    rollingUpdate: { maxSurge: 0, maxUnavailable: 1 }
+  {{- end }}
   selector:
     matchLabels:
       {{- include "edge-platform.selectorLabels" (dict "ctx" . "component" "front-tier") | nindent 6 }}
@@ -101,8 +115,19 @@ spec:
       {{- with .Values.nodeSelector }}
       nodeSelector: {{- toYaml . | nindent 8 }}
       {{- end }}
-      {{- with .Values.affinity }}
-      affinity: {{- toYaml . | nindent 8 }}
+      {{- if .Values.affinity }}
+      affinity: {{- toYaml .Values.affinity | nindent 8 }}
+      {{- else if $ft.hardened }}
+      affinity:
+        # REQUIRED spread at the fixed replicas:2 — GUARANTEE the two Caddy replicas never co-locate,
+        # so one node loss can't drop the whole customer-TLS front door. 2 replicas fit the 3 nodes
+        # cleanly; front-tier has no autoscaling, so the hard rule is always satisfiable.
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - topologyKey: kubernetes.io/hostname
+              labelSelector:
+                matchLabels:
+                  {{- include "edge-platform.selectorLabels" (dict "ctx" . "component" "front-tier") | nindent 18 }}
       {{- end }}
       {{- with .Values.tolerations }}
       tolerations: {{- toYaml . | nindent 8 }}

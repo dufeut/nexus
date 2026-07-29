@@ -10,9 +10,24 @@ metadata:
   labels:
     {{- include "edge-platform.labels" . | nindent 4 }}
     {{- include "edge-platform.selectorLabels" (dict "ctx" . "component" "edge") | nindent 4 }}
+  {{- with .Values.edge.deploymentAnnotations }}
+  # Operator-supplied workload annotations (e.g. a secret-reload watcher's trigger).
+  # Tool-agnostic passthrough — this chart does not depend on any specific watcher.
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
 spec:
   {{- if not .Values.edge.autoscaling.enabled }}
   replicas: {{ .Values.edge.replicas }}
+  {{- end }}
+  {{- if and .Values.edge.hardened (not .Values.edge.autoscaling.enabled) }}
+  strategy:
+    # Roll IN PLACE: the REQUIRED anti-affinity below means a surge pod needs the one node WITHOUT an
+    # edge replica — potentially CPU-bound ctrl-1 — where it could be unschedulable and deadlock the
+    # roll. maxUnavailable:1 frees a node first instead. replicas:2 + PDB keep >=1 serving. Mirrors
+    # zitadel. (Omitted under autoscaling, where surge behaviour is HPA-driven and AA is soft.)
+    type: RollingUpdate
+    rollingUpdate: { maxSurge: 0, maxUnavailable: 1 }
   {{- end }}
   selector:
     matchLabels:
@@ -233,8 +248,32 @@ spec:
       {{- with .Values.nodeSelector }}
       nodeSelector: {{- toYaml . | nindent 8 }}
       {{- end }}
-      {{- with .Values.affinity }}
-      affinity: {{- toYaml . | nindent 8 }}
+      {{- if .Values.affinity }}
+      affinity: {{- toYaml .Values.affinity | nindent 8 }}
+      {{- else if .Values.edge.hardened }}
+      affinity:
+        podAntiAffinity:
+          {{- if .Values.edge.autoscaling.enabled }}
+          # Autoscaling (maxReplicas can exceed the 3-node count) — a hard one-per-node rule would
+          # strand replicas, so prefer (not require) a spread here.
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    {{- include "edge-platform.selectorLabels" (dict "ctx" . "component" "edge") | nindent 20 }}
+          {{- else }}
+          # REQUIRED spread at the fixed replicas:2 — GUARANTEE the two request-path pods never
+          # co-locate, so one node loss can't take both. 2 replicas fit the 3 nodes cleanly (matches
+          # zitadel). Soft/preferred proved insufficient: the scheduler co-located both on one node
+          # during the first roll. Override the whole block via .Values.affinity if ever needed.
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - topologyKey: kubernetes.io/hostname
+              labelSelector:
+                matchLabels:
+                  {{- include "edge-platform.selectorLabels" (dict "ctx" . "component" "edge") | nindent 18 }}
+          {{- end }}
       {{- end }}
       {{- with .Values.tolerations }}
       tolerations: {{- toYaml . | nindent 8 }}
