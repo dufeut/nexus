@@ -228,7 +228,7 @@ mod tests {
 
     #[test]
     fn language_q_zero_and_wildcard_are_skipped() {
-        let (loc, lang) = best_locale("*, en-US;q=0").map_or((String::new(), String::new()), |x| x);
+        let (loc, lang) = best_locale("*, en-US;q=0").unwrap_or_default();
         assert!(loc.is_empty() && lang.is_empty(), "q=0 and * must yield nothing");
         assert_eq!(best_locale("en-US"), Some(("en-US".to_owned(), "en".to_owned())));
         assert_eq!(best_locale("pt-br"), Some(("pt-BR".to_owned(), "pt".to_owned())));

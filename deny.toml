@@ -28,3 +28,20 @@ multiple-versions = "warn"
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"
+
+[advisories]
+# Each ignore needs a reason and a way out. Revisit when the upstream fix lands.
+ignore = [
+    # chrono: flagged unmaintained, no vulnerability. Pulled in by cedar-policy-core
+    # (both workspaces) with no alternative; drop when cedar moves off it.
+    { id = "RUSTSEC-2026-0543", reason = "unmaintained, not vulnerable; transitive via cedar-policy-core" },
+    # curve25519-dalek 4.1.3 (async-nats -> nkeys -> ed25519-dalek): the bug is in the
+    # AVX-512 backend, which 4.x only selects on a nightly compiler. Every build here
+    # (CI and the rust:1-bookworm Dockerfiles) uses stable. Drop when nkeys moves to
+    # ed25519-dalek 3 / curve25519-dalek >= 5.1.
+    { id = "RUSTSEC-2026-0620", reason = "AVX-512 backend is nightly-only in 4.x; all builds use stable" },
+    # crypto-bigint 0.5 (identity-rs: p256 0.13): production only converts key formats
+    # (PEM/PKCS#8/JWK) in sidecar/src/keyprovider.rs; key generation is test-only. The
+    # fix needs p256 0.14, which drops the `jwk` feature that keyprovider relies on.
+    { id = "RUSTSEC-2026-0387", reason = "p256 used for key encoding only; upgrade blocked on p256 0.14 dropping jwk" },
+]

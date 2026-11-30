@@ -324,7 +324,7 @@ async fn reader_projects_active_memberships_only() {
     assert_eq!(subs, vec!["u1".to_owned(), "u2".to_owned()]);
 
     // A subject with no rows is a member of nothing.
-    assert!(reader.memberships_for("ghost").await.unwrap().is_empty());
+    assert_eq!(reader.memberships_for("ghost").await.unwrap(), Vec::<Membership>::new());
 }
 
 // --------------------------------------------------------------------------- //

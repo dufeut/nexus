@@ -111,6 +111,8 @@ unused_crate_dependencies = "warn"     # real: a few test-only deps belong in [d
 all = { level = "deny", priority = -1 }
 pedantic = { level = "deny", priority = -1 }
 nursery = { level = "deny", priority = -1 }
+# Added in clippy 1.100; the test suites predate it. Burn down like the warn-level set.
+assert_is_empty = "warn"
 cargo = { level = "deny", priority = -1 }
 
 # Allow nursery lint that conflicts with rustc unreachable_pub

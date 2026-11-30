@@ -152,7 +152,7 @@ mod tests {
             continent: Some("e!".into()),
             ..Default::default()
         };
-        assert!(bad.to_headers().is_empty());
+        assert_eq!(bad.to_headers(), Vec::<(&str, String)>::new());
     }
 
     #[test]
@@ -194,12 +194,12 @@ mod tests {
         assert_eq!(ok.to_headers(), vec![("x-geo-client-ip", "2001:db8::1".to_owned())]);
 
         let bad = GeoContext { client_ip: Some("1.2.3.4 5.6.7.8".into()), ..Default::default() };
-        assert!(bad.to_headers().is_empty());
+        assert_eq!(bad.to_headers(), Vec::<(&str, String)>::new());
     }
 
     #[test]
     fn empty_context_emits_nothing() {
-        assert!(GeoContext::default().to_headers().is_empty());
+        assert_eq!(GeoContext::default().to_headers(), Vec::<(&str, String)>::new());
     }
 
     #[test]
