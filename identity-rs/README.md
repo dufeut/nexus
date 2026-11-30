@@ -1,6 +1,6 @@
 # identity-rs
 
-The identity plane of [Nexus](https://github.com/dufeutech/nexus): a multi-tenant
+The identity plane of [Nexus](https://github.com/dufeut/nexus): a multi-tenant
 identity and authorization service.
 
 ## Members

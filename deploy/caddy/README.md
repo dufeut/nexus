@@ -34,7 +34,7 @@ RUN xcaddy build --with github.com/yroc92/postgres-storage@276797a
 ```
 
 Published to GHCR by `build-images.yml` as `ghcr.io/<owner>/caddy-front` alongside the
-five Rust planes, so the Helm `frontTier.image` default (`ghcr.io/dufeutech/caddy-front`,
+five Rust planes, so the Helm `frontTier.image` default (`ghcr.io/dufeut/caddy-front`,
 tag = the umbrella's appVersion) pulls it with no operator override. The compose lab builds
 the **same** `Dockerfile`, so lab and cluster share the pinned module. Re-verify it still
 tracks current CertMagic before bumping the pin or Caddy. (`certmagic-sqlstorage` is a

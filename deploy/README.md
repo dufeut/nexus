@@ -161,10 +161,10 @@ cloning this repo. Chart versions are independent of the image `appVersion`; run
 `helm show chart oci://…/<chart> --version X` to see what a version deploys.
 
 ```bash
-helm install identity oci://ghcr.io/dufeutech/charts/identity-plane --version 0.1.0 \
+helm install identity oci://ghcr.io/dufeut/charts/identity-plane --version 0.1.0 \
   -n identity --create-namespace -f my-values.yaml
 
-helm install routing oci://ghcr.io/dufeutech/charts/routing-plane --version 0.2.0 \
+helm install routing oci://ghcr.io/dufeut/charts/routing-plane --version 0.2.0 \
   -n routing --create-namespace -f my-values.yaml
 ```
 

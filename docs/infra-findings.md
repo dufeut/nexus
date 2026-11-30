@@ -259,7 +259,7 @@ this change:
 - **build matrix** — `- { name: caddy-front, context: deploy/caddy, target: caddy }` in
   `build-images.yml` (the Dockerfile's final stage is named `caddy` for a clean build target), so a
   `v*` tag / manual dispatch publishes `ghcr.io/<owner>/caddy-front`;
-- **chart default** — `frontTier.image.repository: ghcr.io/dufeutech/caddy-front` (was the bare
+- **chart default** — `frontTier.image.repository: ghcr.io/dufeut/caddy-front` (was the bare
   `caddy-front/caddy`, which resolves to docker.io → `ImagePullBackOff`), so `frontTier.enabled=true`
   pulls without an operator override; the tag resolves to the umbrella's appVersion (`0.0.7`); and
 - **module pin** — the Dockerfile pins `postgres-storage@276797aefe401b738781692d278a158c53b99208`
@@ -281,7 +281,7 @@ _Raised by infra-v1 (entry-layer `:443` cutover, change `edge-front-tier-cutover
 complete and **verified green on the live cluster** — the CertMagic schema + DML-only `caddy` role,
 the ACME account + store Secrets (ESO), the front-tier/ask Services and NetworkPolicy all come up; only
 the pods can't pull. `frontTier.enabled` is held at `false` (cluster kept healthy, substrate ready) and
-flips to `true` the moment `ghcr.io/dufeutech/caddy-front` exists and is pinned._
+flips to `true` the moment `ghcr.io/dufeut/caddy-front` exists and is pinned._
 
 ## N14 — the CertMagic migration is search_path-dependent, so tables land in the wrong schema
 
@@ -635,7 +635,7 @@ quality/observability follow-ups, not a live incident._
 
 **UPDATE — both residuals now CODE-MERGED + RELEASED as v0.0.9, pending edge roll (nexus, 2026-07-24).**
 Both residuals went through the full OpenSpec pipeline and are on `main`; nexus release **v0.0.9**
-is cut (appVersion 0.0.8→0.0.9; CI green; all six `ghcr.io/dufeutech/*:0.0.9` built; plane OCI
+is cut (appVersion 0.0.8→0.0.9; CI green; all six `ghcr.io/dufeut/*:0.0.9` built; plane OCI
 charts `identity-plane 0.2.2` + `routing-plane 0.3.2` published). **Not deployed yet** — takes effect
 only after infra re-vendors the chart and rolls the edge to 0.0.9. Both are observability/behavior
 changes, so the verdicts below are *unanswerable until rollout*.

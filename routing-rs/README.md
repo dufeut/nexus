@@ -1,6 +1,6 @@
 # routing-rs
 
-The routing plane of [Nexus](https://github.com/dufeutech/nexus): a multi-tenant
+The routing plane of [Nexus](https://github.com/dufeut/nexus): a multi-tenant
 request router with a Postgres-backed control plane and an optional Redis L2 cache.
 
 ## Members
